@@ -1,0 +1,225 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String @id @default(cuid())
+  privyId       String @unique
+  username      String @unique @default("")
+  name          String @default("")
+  walletAddress String @default("")
+  email         String @unique
+  balance       Float  @default(0)
+  pfpUrl        String @default("")
+
+  isProfileComplete Boolean @default(false)
+
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  challenges   Challenge[]
+  participants Participant[]
+  sessions     Session[]
+  friends      Friend[]
+  friendOf     Friend[]      @relation("friendOf")
+  payouts      Payout[]
+  transactions Transaction[]
+  messages     Message[]
+}
+
+model Challenge {
+  id        String         @id @default(cuid())
+  creatorId String?
+  type      ChallengeTypes
+
+  activity           ChallengeActivity
+  frequency          ChallengeFrequency
+  sessionDescription String             @default("")
+  totalSessions      Int
+  stakeAmount        Int
+  status             ChallengeStatus    @default(PENDING)
+
+  groupPoolAmount Int @default(0)
+
+  startDate DateTime
+  endDate   DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  creator      User?         @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  participants Participant[]
+  sessions     Session[]
+  deductions   Deduction[]
+  payouts      Payout[]
+  Message      Message[]
+}
+
+model Participant {
+  id          String @id @default(cuid())
+  challengeId String
+  userId      String
+
+  amountStaked      Int
+  currentStake      Int // amountStaked + deductions
+  sessionsCompleted Int
+  status            ParticipantStatus
+  joinedAt          DateTime          @default(now())
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId])
+}
+
+model Session {
+  id          String @id @default(cuid())
+  challengeId String
+  userId      String
+
+  count      Float?
+  isVerified Boolean @default(false)
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+}
+
+model Friend {
+  id        String       @id @default(cuid())
+  userId    String
+  friendId  String
+  status    FriendStatus @default(PENDING)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  friend User @relation("friendOf", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, friendId])
+}
+
+model Deduction {
+  id          String @id @default(cuid())
+  challengeId String
+  userId      String
+
+  amount      Decimal
+  sessionDate DateTime
+  type        DeductionType
+
+  createdAt DateTime @default(now())
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+}
+
+model Payout {
+  id          String @id @default(cuid())
+  challengeId String
+  userId      String
+
+  amount      Decimal
+  totalAmount Decimal
+  status      PayoutStatus
+
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Transaction {
+  id          String          @id @default(cuid())
+  userId      String
+  amount      Decimal         @db.Decimal(10, 2)
+  type        TransactionType
+  status      PayoutStatus    @default(PENDING)
+  txId        String?
+  challengeId String?
+  description String
+  processedAt DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Message {
+  id          String      @id @default(cuid())
+  userId      String
+  message     String
+  createdAt   DateTime    @default(now())
+  challengeId String
+  type        MessageType @default(text)
+  url         String      @default("")
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge   Challenge   @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+}
+
+enum MessageType {
+  image
+  text
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  CHALLENGE_STAKE
+  CHALLENGE_DEDUCTION
+  CHALLENGE_PAYOUT
+  APY_REWARD
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum DeductionType {
+  MISSED_SESSION
+}
+
+enum FriendStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum ParticipantStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  FAILED
+}
+
+enum ChallengeTypes {
+  INDIVIDUAL
+  GROUP
+}
+
+enum ChallengeActivity {
+  RUNNING
+  WALKING
+  WORKOUT
+  SLEEP
+}
+
+enum ChallengeFrequency {
+  DAILY
+  WEEKLY
+}
+
+enum ChallengeStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  FAILED
+  CANCELLED
+}
